@@ -1,2 +1,23 @@
-# tomato-disease-2000-images
-Balanced 2,000-image tomato disease classification subset with CSV metadata and reproducible archive build
+# Tomato Disease 2,000-Image Dataset
+
+A reproducible builder for a balanced subset of the PlantVillage tomato-leaf dataset: **2,000 images total**, with 200 images from each of 10 tomato classes, plus `metadata.csv`.
+
+## Download
+
+After the GitHub Actions workflow completes, download `tomato-disease-2000.zip` from the repository's [Releases](../../releases) page. The archive contains `images/`, a 2,000-row `metadata.csv`, and a dataset README.
+
+To build it yourself instead, go to **Actions → Build tomato image archive → Run workflow**. The first run downloads the PlantVillage color dataset from Hugging Face (about 2 GB) and can take several minutes.
+
+## What's included
+
+- 2,000 color leaf images, balanced across: bacterial spot, early blight, late blight, leaf mold, Septoria leaf spot, spider mites, target spot, yellow leaf curl virus, mosaic virus, and healthy.
+- `metadata.csv`: relative image path, class, crop, disease, leaf ID, source split, source path, and source/license attribution.
+- A deterministic sample (seed `42`); images retain the source split as metadata.
+
+## Source and attribution
+
+Subset of [PlantVillage](https://huggingface.co/datasets/mohanty/PlantVillage), color configuration, by Sharada P. Mohanty, David P. Hughes, and Marcel Salathé. The upstream dataset is marked **CC BY-SA 3.0**. This subset and its metadata are distributed under the same license. Please attribute the source and cite:
+
+> Mohanty, S. P., Hughes, D. P., & Salathé, M. (2016). Using deep learning for image-based plant disease detection. *Frontiers in Plant Science*, 7, 1419. https://doi.org/10.3389/fpls.2016.01419
+
+This research dataset shows controlled-condition leaf images and is not a substitute for field diagnosis.

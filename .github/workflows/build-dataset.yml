@@ -1,0 +1,33 @@
+name: Build tomato image archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dataset tooling
+        run: python -m pip install "datasets>=3,<4" "Pillow>=10,<12"
+      - name: Create balanced image subset and archive
+        run: python build_dataset.py
+      - name: Publish archive as a release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view tomato-disease-2000-v1 >/dev/null 2>&1; then
+            gh release upload tomato-disease-2000-v1 tomato-disease-2000.zip --clobber
+          else
+            gh release create tomato-disease-2000-v1 tomato-disease-2000.zip \
+              --title "Tomato disease image dataset (2,000 images)" \
+              --notes "Balanced 2,000-image PlantVillage tomato subset (200 images per class), with metadata.csv. See repository README for attribution and CC BY-SA 3.0 terms."
+          fi
