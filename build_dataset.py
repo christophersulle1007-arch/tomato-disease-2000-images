@@ -64,7 +64,8 @@ def main():
         elif "crop" in split.column_names and "disease" in split.column_names:
             raw_labels = [f"{crop}___{disease}" for crop, disease in zip(split["crop"], split["disease"])]
         else:
-            raise RuntimeError(f"No label or crop/disease columns in {split_name}; found {split.column_names}")
+            sample = repr(split[0])[:2000]
+            raise RuntimeError(f"No label or crop/disease columns in {split_name}; features={split.features}; sample={sample}")
 
         paths = split["image_path"] if "image_path" in split.column_names else [""] * len(split)
         leaf_ids = split["leaf_id"] if "leaf_id" in split.column_names else [""] * len(split)
