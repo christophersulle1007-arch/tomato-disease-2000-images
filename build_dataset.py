@@ -6,12 +6,18 @@ import csv
 import random
 import shutil
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import quote
 
+import requests
 from datasets import load_dataset
 from PIL import Image
+from io import BytesIO
 
 DATASET_ID = "mohanty/PlantVillage"
+SOURCE_REPOSITORY = "spMohanty/PlantVillage-Dataset"
+SOURCE_COMMIT = "7f7ecc7e1eaca78107e3affe7cb5abd9427e139a"
 CONFIG = "default"
 PER_CLASS = 200
 SEED = 42
@@ -30,16 +36,21 @@ CLASSES = [
 CLASS_BY_KEY = {"".join(c.lower() for c in label if c.isalnum()): label for label in CLASSES}
 
 
-def readable_label(value, feature):
-    if isinstance(value, str):
-        return value
-    if hasattr(feature, "int2str"):
-        return feature.int2str(int(value))
-    return str(value)
-
-
 def canonical_label(value):
     return "".join(char.lower() for char in str(value) if char.isalnum())
+
+
+def fetch_image(source_path, destination):
+    url = (
+        f"https://raw.githubusercontent.com/{SOURCE_REPOSITORY}/{SOURCE_COMMIT}/"
+        f"{quote(source_path, safe='/')}"
+    )
+    response = requests.get(url, timeout=(15, 60))
+    response.raise_for_status()
+    image_bytes = response.content
+    with Image.open(BytesIO(image_bytes)) as image:
+        image.verify()
+    destination.write_bytes(image_bytes)
 
 
 def main():
@@ -53,62 +64,59 @@ def main():
     if args.output_dir.exists():
         raise FileExistsError(f"Output directory already exists: {args.output_dir}")
 
-    print(f"Loading {DATASET_ID} ({CONFIG}); first run downloads the source dataset.", flush=True)
+    print(f"Loading image paths from {DATASET_ID} ({CONFIG}).", flush=True)
     source = load_dataset(DATASET_ID, CONFIG)
     candidates = {name: [] for name in CLASSES}
 
     for split_name, split in source.items():
-        if "label" in split.column_names:
-            feature = split.features["label"]
-            raw_labels = [readable_label(value, feature) for value in split["label"]]
-        elif "crop" in split.column_names and "disease" in split.column_names:
-            raw_labels = [f"{crop}___{disease}" for crop, disease in zip(split["crop"], split["disease"])]
-        else:
-            sample = repr(split[0])[:2000]
-            raise RuntimeError(f"No label or crop/disease columns in {split_name}; features={split.features}; sample={sample}")
-
-        paths = split["image_path"] if "image_path" in split.column_names else [""] * len(split)
-        leaf_ids = split["leaf_id"] if "leaf_id" in split.column_names else [""] * len(split)
-        for index, raw_label in enumerate(raw_labels):
-            label = CLASS_BY_KEY.get(canonical_label(raw_label))
+        if "text" not in split.column_names:
+            raise RuntimeError(f"Expected a text path column in {split_name}; found {split.column_names}")
+        for index, source_path in enumerate(split["text"]):
+            parts = str(source_path).split("/")
+            if len(parts) < 4 or parts[:2] != ["raw", "color"]:
+                continue
+            label = CLASS_BY_KEY.get(canonical_label(parts[2]))
             if label is not None:
-                candidates[label].append((split_name, index, paths[index], leaf_ids[index]))
+                candidates[label].append((split_name, index, str(source_path)))
 
     for label in CLASSES:
         available = len(candidates[label])
         if available < args.per_class:
-            raise RuntimeError(f"Class {label} has {available} images; {args.per_class} required")
+            raise RuntimeError(f"Class {label} has {available} color images; {args.per_class} required")
 
     images_root = args.output_dir / "images"
     args.output_dir.mkdir(parents=True)
     rows = []
+    downloads = []
     selected_total = 0
 
     for label in CLASSES:
         chosen = random.Random(args.seed).sample(candidates[label], args.per_class)
         class_dir = images_root / label.replace(" ", "_")
         class_dir.mkdir(parents=True)
-        for split_name, index, source_path, leaf_id in chosen:
-            record = source[split_name][index]
-            image = record["image"]
-            if not isinstance(image, Image.Image):
-                raise TypeError(f"Expected a decoded image for {label} at row {index}")
-            filename = f"image_{selected_total + 1:04d}.jpg"
+        for split_name, _, source_path in chosen:
+            filename = f"image_{selected_total + 1:04d}{Path(source_path).suffix.lower()}"
             relative_path = Path("images") / class_dir.name / filename
-            image.convert("RGB").save(args.output_dir / relative_path, format="JPEG", quality=95)
+            destination = args.output_dir / relative_path
+            downloads.append((source_path, destination))
             _, _, disease = label.partition("___")
             rows.append({
                 "image_path": relative_path.as_posix(),
                 "label": label,
                 "crop": "Tomato",
                 "disease": disease,
-                "leaf_id": leaf_id,
                 "source_split": split_name,
                 "source_image_path": source_path,
-                "source_dataset": DATASET_ID,
+                "source_dataset": f"{SOURCE_REPOSITORY}@{SOURCE_COMMIT}",
                 "license": "CC BY-SA 3.0",
             })
             selected_total += 1
+
+    print(f"Downloading {len(downloads)} original images.", flush=True)
+    with ThreadPoolExecutor(max_workers=12) as executor:
+        futures = [executor.submit(fetch_image, source_path, destination) for source_path, destination in downloads]
+        for future in futures:
+            future.result()
 
     manifest_path = args.output_dir / "metadata.csv"
     with manifest_path.open("w", newline="", encoding="utf-8") as handle:
