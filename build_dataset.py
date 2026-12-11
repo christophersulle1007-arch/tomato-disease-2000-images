@@ -27,6 +27,7 @@ CLASSES = [
     "Tomato___Tomato_mosaic_virus",
     "Tomato___healthy",
 ]
+CLASS_BY_KEY = {"".join(c.lower() for c in label if c.isalnum()): label for label in CLASSES}
 
 
 def readable_label(value, feature):
@@ -35,6 +36,10 @@ def readable_label(value, feature):
     if hasattr(feature, "int2str"):
         return feature.int2str(int(value))
     return str(value)
+
+
+def canonical_label(value):
+    return "".join(char.lower() for char in str(value) if char.isalnum())
 
 
 def main():
@@ -53,13 +58,19 @@ def main():
     candidates = {name: [] for name in CLASSES}
 
     for split_name, split in source.items():
-        feature = split.features["label"]
-        labels = split["label"]
+        if "label" in split.column_names:
+            feature = split.features["label"]
+            raw_labels = [readable_label(value, feature) for value in split["label"]]
+        elif "crop" in split.column_names and "disease" in split.column_names:
+            raw_labels = [f"{crop}___{disease}" for crop, disease in zip(split["crop"], split["disease"])]
+        else:
+            raise RuntimeError(f"No label or crop/disease columns in {split_name}; found {split.column_names}")
+
         paths = split["image_path"] if "image_path" in split.column_names else [""] * len(split)
         leaf_ids = split["leaf_id"] if "leaf_id" in split.column_names else [""] * len(split)
-        for index, value in enumerate(labels):
-            label = readable_label(value, feature)
-            if label in candidates:
+        for index, raw_label in enumerate(raw_labels):
+            label = CLASS_BY_KEY.get(canonical_label(raw_label))
+            if label is not None:
                 candidates[label].append((split_name, index, paths[index], leaf_ids[index]))
 
     for label in CLASSES:
