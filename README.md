@@ -4,7 +4,7 @@ A reproducible builder for a balanced subset of the PlantVillage tomato-leaf dat
 
 ## Download
 
-After the GitHub Actions workflow completes, download `tomato-disease-2000.zip` from the repository's [Releases](../../releases) page. The archive contains `images/`, a 2,000-row `metadata.csv`, and a dataset README.
+After the GitHub Actions workflow completes, download `tomato-disease-2000.zip` from the repository's [Releases](https://github.com/christophersulle1007-arch/tomato-disease-2000-images/releases) page. The archive contains `images/`, a 2,000-row `metadata.csv`, and a dataset README.
 
 To build it yourself instead, go to **Actions → Build tomato image archive → Run workflow**. The first run downloads the PlantVillage color dataset from Hugging Face (about 2 GB) and can take several minutes.
 

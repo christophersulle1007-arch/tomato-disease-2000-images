@@ -45,6 +45,8 @@ def main():
     args = parser.parse_args()
     if args.per_class <= 0:
         raise ValueError("--per-class must be greater than zero")
+    if args.output_dir.exists():
+        raise FileExistsError(f"Output directory already exists: {args.output_dir}")
 
     print(f"Loading {DATASET_ID} ({CONFIG}); first run downloads the source dataset.", flush=True)
     source = load_dataset(DATASET_ID, CONFIG)
@@ -65,8 +67,6 @@ def main():
         if available < args.per_class:
             raise RuntimeError(f"Class {label} has {available} images; {args.per_class} required")
 
-    if args.output_dir.exists():
-        shutil.rmtree(args.output_dir)
     images_root = args.output_dir / "images"
     args.output_dir.mkdir(parents=True)
     rows = []
@@ -105,8 +105,9 @@ def main():
         writer.writerows(rows)
     shutil.copyfile(Path(__file__).with_name("DATASET_README.md"), args.output_dir / "README.md")
 
-    if selected_total != args.per_class * len(CLASSES):
-        raise RuntimeError(f"Expected {args.per_class * len(CLASSES)} images, wrote {selected_total}")
+    expected_total = args.per_class * len(CLASSES)
+    if selected_total != expected_total:
+        raise RuntimeError(f"Expected {expected_total} images, wrote {selected_total}")
     archive_path = Path("tomato-disease-2000.zip")
     with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
         for path in sorted(args.output_dir.rglob("*")):
