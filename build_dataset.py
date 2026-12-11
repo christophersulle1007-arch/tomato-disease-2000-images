@@ -12,7 +12,7 @@ from datasets import load_dataset
 from PIL import Image
 
 DATASET_ID = "mohanty/PlantVillage"
-CONFIG = "color"
+CONFIG = "default"
 PER_CLASS = 200
 SEED = 42
 CLASSES = [
